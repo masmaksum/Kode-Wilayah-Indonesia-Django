@@ -1,0 +1,43 @@
+import re
+from django.core.management.base import BaseCommand
+from apps.wilayah.models import Wilayah, WilayahPulau
+
+
+class Command(BaseCommand):
+    help = 'Import island data from SQL file'
+
+    def add_arguments(self, parser):
+        parser.add_argument('sql_file', type=str, help='Path to wilayah_pulau.sql')
+
+    def handle(self, *args, **options):
+        sql_file = options['sql_file']
+        self.stdout.write(f'Reading {sql_file}...')
+
+        with open(sql_file, 'r', encoding='utf-8') as f:
+            content = f.read()
+
+        # Pattern: (kode, jumlah_pulau, pulau_bernama, pulau_tanpa_nama)
+        pattern = r"\('([^']+)',(\d+),(\d+),(\d+)\)"
+        matches = re.findall(pattern, content)
+
+        self.stdout.write(f'Found {len(matches)} records')
+
+        created = 0
+        for kode, jumlah, bernama, tanpa_nama in matches:
+            try:
+                wilayah = Wilayah.objects.get(kode=kode)
+            except Wilayah.DoesNotExist:
+                continue
+
+            _, is_created = WilayahPulau.objects.update_or_create(
+                wilayah=wilayah,
+                defaults={
+                    'jumlah_pulau': int(jumlah),
+                    'pulau_bernama': int(bernama),
+                    'pulau_tanpa_nama': int(tanpa_nama),
+                }
+            )
+            if is_created:
+                created += 1
+
+        self.stdout.write(self.style.SUCCESS(f'Imported {created} pulau records'))
